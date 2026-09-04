@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Draft overlay</title>
+<style>
+  body { font-family: monospace; font-size: 14px; margin: 0; background: #fff; color: #000; }
+  #ov { padding: 6px; }
+  #status { font-weight: bold; padding: 4px 6px; border: 2px solid #000; margin-bottom: 6px; }
+  #status.stale { background: #f00; color: #fff; }
+  #status.me { background: #ff0; }
+  #tabs { margin-bottom: 6px; }
+  #tabs button { font-family: monospace; font-size: 14px; padding: 3px 8px; margin-right: 4px; cursor: pointer; }
+  #tabs button.on { font-weight: bold; text-decoration: underline; }
+  table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+  td.player { overflow: hidden; text-overflow: ellipsis; }
+  th, td { padding: 2px 4px; text-align: left; vertical-align: top; white-space: nowrap; }
+  th { border-bottom: 1px solid #999; }
+  td.num, th.num { text-align: right; }
+  tr.row td { padding-top: 4px; }
+  tr.take td { font-weight: bold; }
+  tr.safe td { color: #555; }
+  tr.why td { font-size: 12.5px; color: #333; font-weight: normal; white-space: normal; padding-top: 0; border-bottom: 1px solid #ccc; }
+  tr.det td { font-size: 12.5px; color: #444; background: #f4f4f4; white-space: normal; border-bottom: 1px solid #ccc; }
+  tr.row { cursor: pointer; }
+  tr.plain td { border-bottom: 1px solid #ccc; }
+  .wrap { white-space: normal; overflow-wrap: anywhere; }
+  h4 { margin: 8px 0 2px; }
+  #popbar { padding: 6px; border-bottom: 1px solid #ccc; }
+  #popnote { color: #555; font-size: 13px; }
+  #placeholder { padding: 10px; color: #555; }
+</style>
+</head>
+<body>
+<div id="popbar"><button id="pop">Pop out (always on top)</button> <span id="popnote"></span></div>
+<div id="placeholder" hidden>Overlay is popped out. Keep this tab open. Close the small window to bring it back here.</div>
+<div id="ov">
+  <div id="status">connecting…</div>
+  <div id="tabs"></div>
+  <div id="panel"></div>
+</div>
+
+<script>
+// Element references are captured once: after the pop-out, these nodes live in the PiP window's document,
+// and document.getElementById in this tab would no longer find them.
+const ov = document.getElementById("ov");
+const statusEl = document.getElementById("status");
+const tabsEl = document.getElementById("tabs");
+const panelEl = document.getElementById("panel");
+const popBtn = document.getElementById("pop");
+const popNote = document.getElementById("popnote");
+const placeholder = document.getElementById("placeholder");
+
+const POS = ["QB", "RB", "WR", "TE", "K", "DST"];
+const TABS = [["picks", "Picks"], ["positions", "Positions"], ["roster", "Roster"], ["safe", "Safe / Take now"]];
+const params = new URLSearchParams(location.search);
+let tab = params.get("tab") || "picks";
+try { tab = localStorage.getItem("overlay_tab") || tab; } catch (e) {}
+if (params.get("tab")) tab = params.get("tab");
+const open = new Set();      // espn_ids with the detail line expanded
+let last = null;
+
+const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]));
+const pct = p => (p == null ? "-" : Math.round(p * 100) + "%");
+const num = (v, d = 0) => (v == null ? "-" : Number(v).toFixed(d));
+
+function why(c, d) {
+  const parts = [esc(c.reason)];
+  if (c.value != null && d.horizon_pick && d.horizon_pick > d.current_pick) parts.push(`loses ${num(c.value)} by #${d.horizon_pick}`);
+  if (c.bye_pen > 0) parts.push(`bye ${c.bye} clash −${num(c.bye_pen)}`);
+  if (c.anchor_discount > 0.05) parts.push(`reach −${Math.round(c.anchor_discount * 100)}%`);
+  if (c.injury && c.injury !== "ACTIVE") parts.push(esc(c.injury).toLowerCase());
+  return parts.join(" · ");
+}
+
+function detail(c) {
+  return `proj ${num(c.proj)}` + (c.proj_espn != null && c.proj_ecr != null ? ` (espn ${num(c.proj_espn)} / ecr-implied ${num(c.proj_ecr)})` : "") +
+    ` · ECR ${num(c.ecr_rank)} · ADP ${num(c.adp_mu, 1)}${c.adp_src && c.adp_src !== "FFC" ? " " + esc(c.adp_src) : ""}` +
+    ` · VOR ${num(c.vor, 1)} · need ×${num(c.mult, 2)} · bye pen ${num(c.bye_pen, 1)} · score ${num(c.score, 1)}`;
+}
+
+function candTable(list, d, withRank, maxRows) {
+  const cols = withRank ? 7 : 6;
+  const colgroup = `<colgroup>${withRank ? '<col style="width:24px">' : ""}<col style="width:46px"><col><col style="width:68px"><col style="width:32px"><col style="width:44px"><col style="width:40px"></colgroup>`;
+  let h = `<table>${colgroup}<tr>${withRank ? "<th>#</th>" : ""}<th>flag</th><th>player</th><th>pos</th><th>bye</th><th class=num>P%</th><th class=num>wait</th></tr>`;
+  list.slice(0, maxRows).forEach((c, i) => {
+    const cls = c.flag === "TAKE NOW" ? "take" : (c.flag === "SAFE" ? "safe" : "");
+    h += `<tr class="row ${cls}" data-id="${c.espn_id}">${withRank ? `<td class=num>${i + 1}</td>` : ""}<td>${esc(c.flag === "TAKE NOW" ? "TAKE" : c.flag)}</td>` +
+      `<td class=player title="${esc(c.name)}">${esc(c.name)}</td><td>${esc(c.pos)}·${esc(c.team)}</td><td>${c.bye ?? "-"}</td>` +
+      `<td class=num>${pct(c.p_avail)}</td><td class=num>${num(c.value, 0)}</td></tr>`;
+    h += `<tr class="why row ${cls}" data-id="${c.espn_id}"><td colspan=${cols}>${why(c, d)}</td></tr>`;
+    if (open.has(String(c.espn_id))) h += `<tr class=det><td colspan=${cols}>${detail(c)}</td></tr>`;
+  });
+  return h + "</table>";
+}
+
+function renderPanel(s) {
+  const d = s.draft || {};
+  if (tab === "picks") {
+    panelEl.innerHTML = candTable(s.overall || [], d, true, 10) + `<div class=why style="margin-top:4px">click a row for the score breakdown</div>`;
+  } else if (tab === "positions") {
+    let h = "";
+    POS.forEach(pos => {
+      const have = (s.counts || {})[pos] ?? 0;
+      const drop = s.value_model === "dropoff" ? ` · drop-off ${num((s.dropoff || {})[pos])}` : "";
+      h += `<h4>${pos} (have ${have}${drop})</h4>` + candTable(s.by_pos?.[pos] || [], d, false, 3);
+    });
+    panelEl.innerHTML = h;
+  } else if (tab === "roster") {
+    let r = '<table><colgroup><col style="width:52px"><col><col style="width:78px"><col style="width:36px"></colgroup><tr><th>slot</th><th>player</th><th>pos</th><th>bye</th></tr>';
+    (s.my_roster || []).forEach(x => {
+      r += `<tr class=plain><td>${esc(x.slot)}</td><td class=player>${esc(x.name || "")}</td><td>${x.pos ? esc(x.pos) + "·" + esc(x.team || "") : ""}</td><td>${x.bye ?? ""}</td></tr>`;
+    });
+    r += "</table>";
+    const bc = s.bye_clusters || {};
+    r += `<h4>Starter byes</h4><div class=wrap>${Object.keys(bc).length ? Object.entries(bc).map(([w, ps]) => `<b>Wk ${w}</b>: ${ps.join(" ")}`).join(" | ") : "none yet"}</div>`;
+    const nd = s.needs || {};
+    const openList = Object.entries(nd.open || {}).filter(([p, n]) => n > 0).map(([p, n]) => n > 1 ? `${p}x${n}` : p);
+    if ((nd.flex_open || 0) > 0) openList.push("FLEX");
+    r += `<h4>Needs</h4><div class=wrap>picks left <b>${nd.remaining ?? "?"}</b> · open starters <b>${openList.length ? openList.join(" ") : "none"}</b> · spare <b>${nd.spare ?? "?"}</b>` +
+         ((nd.at_limit || []).length ? ` · <b>AT ESPN LIMIT: ${nd.at_limit.join(" ")}</b>` : "") + "</div>";
+    panelEl.innerHTML = r;
+  } else if (tab === "safe") {
+    const all = s.overall || [];
+    const safe = all.filter(c => c.flag === "SAFE" && !String(c.reason).startsWith("too early"));
+    const take = all.filter(c => c.flag === "TAKE NOW").slice(0, 5);
+    panelEl.innerHTML = `<h4>Safe to wait on (likely there at #${d.horizon_pick ?? "?"})</h4>` +
+      (safe.length ? candTable(safe, d, false, 12) : "<div>none flagged</div>") +
+      `<h4>Take now</h4>` + (take.length ? candTable(take, d, false, 5) : "<div>none flagged</div>");
+  }
+}
+
+function renderStatus(s) {
+  const d = s.draft || {};
+  let cls = "", txt;
+  if (!s.ok) { txt = "NO DATA YET"; cls = "stale"; }
+  else if (s.stale) { txt = `STALE — ${Math.round(s.age_s)} s`; cls = "stale"; }
+  else { txt = `updated ${Math.round(s.age_s)} s`; }
+  if (s.ok) {
+    const until = d.picks_until_mine;
+    const me = d.complete ? "DRAFT COMPLETE" : (until === 0 ? "★ ON THE CLOCK ★" : `next #${d.my_next_pick ?? "?"} in ${until ?? "?"}`);
+    txt = `${me}` + (d.horizon_pick && d.horizon_pick !== d.my_next_pick ? ` · then #${d.horizon_pick}` : "") + ` · ${txt}`;
+    if (until === 0 && !s.stale && !d.complete) cls = cls || "me";
+  }
+  statusEl.textContent = txt;
+  statusEl.className = cls;
+}
+
+function renderTabs() {
+  tabsEl.innerHTML = TABS.map(([k, label]) => `<button data-tab="${k}" class="${k === tab ? "on" : ""}">${label}</button>`).join("");
+}
+
+function render(s) {
+  last = s;
+  renderStatus(s);
+  if (!s.ok) { panelEl.innerHTML = s.last_error ? `<div>${esc(s.last_error)}</div>` : ""; return; }
+  renderPanel(s);
+}
+
+tabsEl.addEventListener("click", e => {
+  const b = e.target.closest("button[data-tab]");
+  if (!b) return;
+  tab = b.dataset.tab;
+  try { localStorage.setItem("overlay_tab", tab); } catch (err) {}
+  renderTabs();
+  if (last) render(last);
+});
+panelEl.addEventListener("click", e => {
+  const row = e.target.closest("tr.row");
+  if (!row) return;
+  const id = row.dataset.id;
+  if (open.has(id)) open.delete(id); else open.add(id);
+  if (last) renderPanel(last);
+});
+
+async function tick() {
+  try {
+    const r = await fetch("/state", {cache: "no-store"});
+    render(await r.json());
+  } catch (e) {
+    statusEl.textContent = "SERVER UNREACHABLE";
+    statusEl.className = "stale";
+  }
+}
+
+// ---- pop out via Document Picture-in-Picture (always on top of every window, including Chrome)
+const nativeMode = params.get("native") === "1";
+if (nativeMode) {
+  document.getElementById("popbar").hidden = true;
+} else if (!("documentPictureInPicture" in window)) {
+  popBtn.disabled = true;
+  popNote.textContent = "This browser has no Document Picture-in-Picture (Chrome 116+). Fallback: python overlay_native.py";
+}
+popBtn.addEventListener("click", async () => {
+  try {
+    const pip = await documentPictureInPicture.requestWindow({width: 500, height: 660});
+    for (const st of document.querySelectorAll("style")) pip.document.head.appendChild(st.cloneNode(true));
+    pip.document.title = "Draft overlay";
+    pip.document.body.style.margin = "0";
+    pip.document.body.append(ov);
+    placeholder.hidden = false;
+    popBtn.disabled = true;
+    popNote.textContent = "popped out";
+    pip.addEventListener("pagehide", () => {
+      document.body.append(ov);
+      placeholder.hidden = true;
+      popBtn.disabled = false;
+      popNote.textContent = "";
+    });
+  } catch (e) {
+    popNote.textContent = "pop-out failed: " + e;
+  }
+});
+
+renderTabs();
+tick();
+setInterval(tick, 3000);
+</script>
+</body>
+</html>

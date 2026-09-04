@@ -1,0 +1,57 @@
+# Tunables. Everything here is safe to edit between sessions; restart the server after.
+poll_interval_s: 4
+stale_after_s: 12
+
+# Survival odds
+adp_sd_default: 7        # used when the ADP file has no per-player sd
+adp_sd_min: 3            # floor for per-player sd
+take_now_below: 0.40     # P(available at my next pick) below this -> TAKE NOW
+safe_above: 0.75         # above this -> SAFE
+
+# Value model: "dropoff" = projected points lost by waiting until my next turn (recommended);
+# "vor" = static value over replacement (legacy; keep for backtest A/B).
+value_model: dropoff
+
+# Expert consensus blend: proj = (1 - ecr_weight) * projections + ecr_weight * ECR-implied points
+# (ECR positional rank r -> the r-th best projection at that position). 0 = projections only, 1 = ECR only.
+ecr_weight: 0.7
+
+# Early-round ADP anchor: in rounds 1..rounds, a candidate whose ADP is later than the current pick loses
+# up to `strength` of his value (full discount at `window` picks of reach; strength fades linearly by round).
+adp_anchor: {rounds: 3, strength: 0.5, window: 24}
+
+# Roster construction
+bench_targets: {QB: 1, RB: 2, WR: 3, TE: 1, K: 0, DST: 0}
+flex_share: {RB: 0.45, WR: 0.45, TE: 0.10}   # how FLEX slots split for the replacement baseline
+superflex_share: {QB: 0.70, RB: 0.10, WR: 0.15, TE: 0.05}
+bench_weight: 0.8                              # starters full, bench target not yet met
+full_weight: {default: 0.2, K: 0.2, DST: 0.2}  # bench target met too
+kdst_earliest_round: 12                        # K/DST weighted ~0 before this round (lower it, e.g. 10, to see them sooner);
+                                               # they surface earlier automatically once spare picks get tight
+starter_urgency: 1.5                           # boost for open starting slots when spare picks <= starter_urgency_spare
+starter_urgency_spare: 2                       # spare = my picks left - my open starting slots; <= 0 forces must-fill
+bye_penalty_pct: 0.05                          # per same-bye starter at same/flex position
+# Multiplied into the score. VOR over a QB13 baseline overrates QBs in 1-QB leagues; K/DST are streamable.
+pos_weight: {QB: 0.85, RB: 1.0, WR: 1.0, TE: 1.0, K: 0.6, DST: 0.6}
+
+# Name matching
+fuzzy_threshold: 90
+
+# Rankings inputs
+rankings:
+  ecr: rankings/fantasypros_ecr_redraft_ppr_2026-08-28.csv
+  adp: rankings/ffc_adp_ppr_12team_2026-09-02.csv
+overrides: data/name_overrides.csv
+
+# Fallback only if ESPN has not published the draft order yet (1-based slot)
+my_draft_slot: null
+
+# Need multiplier details
+flex_weight: 0.9          # starters at pos full but a FLEX slot is still open
+scarcity_scale: 40        # projected-point drop-off that earns the max scarcity bonus
+scarcity_max: 0.5         # max bonus added to the multiplier
+take_now_top_n: 8         # TAKE NOW only applies within my top-N overall
+
+# Display sizes
+top_n_overall: 40
+top_n_pos: 5

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Draft Assistant</title>
+<style>
+  body { font-family: monospace; font-size: 15px; margin: 8px; }
+  table { border-collapse: collapse; margin-bottom: 12px; }
+  th, td { border: 1px solid #999; padding: 2px 6px; text-align: left; white-space: nowrap; }
+  td.num, th.num { text-align: right; }
+  #status { font-size: 22px; font-weight: bold; padding: 6px; border: 3px solid #000; margin-bottom: 8px; }
+  #status.stale { background: #f00; color: #fff; }
+  #status.me { background: #ff0; }
+  .take { font-weight: bold; }
+  .safe { color: #555; }
+  .mine { font-weight: bold; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  h3 { margin: 4px 0; }
+  #err { color: #b00; }
+</style>
+</head>
+<body>
+<div id="status">connecting…</div>
+<div id="err"></div>
+<div class="row">
+  <div>
+    <h3>Best available (overall)</h3>
+    <table id="overall"></table>
+  </div>
+  <div>
+    <h3 id="rosterTitle">My roster</h3>
+    <table id="roster"></table>
+    <div id="byes"></div>
+    <div id="needs"></div>
+    <h3>Recent picks (all teams)</h3>
+    <table id="recent"></table>
+  </div>
+</div>
+<div class="row" id="bypos"></div>
+<div style="margin:6px 0"><a href="/overlay" target="_blank">Overlay window (pop out, always on top) →</a></div>
+<div id="foot" style="color:#666;font-size:12px"></div>
+
+<script>
+const POS = ["QB","RB","WR","TE","K","DST"];
+const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const pct = p => (p == null ? "-" : Math.round(p * 100) + "%");
+const num = (v, d=0) => (v == null ? "-" : Number(v).toFixed(d));
+
+function candRows(list, withRank) {
+  let h = "<tr>" + (withRank ? "<th>#</th>" : "") +
+    "<th>flag</th><th>player</th><th>pos</th><th>tm</th><th>bye</th><th class=num>proj</th><th class=num>wait cost</th><th class=num>VOR</th>" +
+    "<th class=num>ADP</th><th class=num>P(back)</th><th>why</th></tr>";
+  list.forEach((c, i) => {
+    const cls = c.flag === "TAKE NOW" ? "take" : (c.flag === "SAFE" ? "safe" : "");
+    const inj = (c.injury && c.injury !== "ACTIVE") ? " <small>(" + esc(c.injury).slice(0,4) + ")</small>" : "";
+    h += `<tr class="${cls}">` + (withRank ? `<td class=num>${i+1}</td>` : "") +
+      `<td>${esc(c.flag)}</td><td>${esc(c.name)}${inj}</td><td>${esc(c.pos)}</td><td>${esc(c.team)}</td>` +
+      `<td>${c.bye ?? "-"}</td><td class=num>${num(c.proj)}</td><td class=num>${num(c.value,1)}</td><td class=num>${num(c.vor,1)}</td>` +
+      `<td class=num>${num(c.adp_mu,1)}<small>${c.adp_src && c.adp_src !== "FFC" ? " " + esc(c.adp_src) : ""}</small></td>` +
+      `<td class=num>${pct(c.p_avail)}</td><td>${esc(c.reason)}</td></tr>`;
+  });
+  return h;
+}
+
+function render(s) {
+  const st = document.getElementById("status");
+  const d = s.draft || {};
+  let cls = "", txt;
+  if (!s.ok) { txt = "NO DATA YET"; cls = "stale"; }
+  else if (s.stale) { txt = `STALE — last update ${Math.round(s.age_s)} s ago`; cls = "stale"; }
+  else { txt = `updated ${Math.round(s.age_s)} s ago`; }
+  if (s.ok) {
+    const until = d.picks_until_mine;
+    let me = d.complete ? "DRAFT COMPLETE" :
+      (until === 0 ? "★ YOU ARE ON THE CLOCK ★" : `next pick #${d.my_next_pick ?? "?"} in ${until ?? "?"} picks`);
+    txt = `Pick ${d.current_pick}/${d.total_picks} (R${d.current_round}) — on clock: ${d.on_the_clock_team || "?"}` +
+          ` — ${me}` + (d.horizon_pick && d.horizon_pick !== d.my_next_pick ? ` — then #${d.horizon_pick}` : "") + ` — ${txt}`;
+    if (until === 0 && !s.stale && !d.complete) cls = cls || "me";
+  }
+  st.textContent = txt; st.className = cls;
+  document.getElementById("err").textContent = s.last_error ? `last error: ${s.last_error}` : "";
+  if (!s.ok) return;
+
+  document.getElementById("overall").innerHTML = candRows(s.overall, true);
+
+  const L = s.league || {};
+  document.getElementById("rosterTitle").textContent = `My roster — ${L.my_team_name || ""} (${L.scoring || ""}, ${L.team_count} teams)`;
+  let r = "<tr><th>slot</th><th>player</th><th>pos</th><th>tm</th><th>bye</th><th class=num>proj</th></tr>";
+  (s.my_roster || []).forEach(x => {
+    r += `<tr><td>${esc(x.slot)}</td><td>${esc(x.name || "")}</td><td>${esc(x.pos || "")}</td>` +
+         `<td>${esc(x.team || "")}</td><td>${x.bye ?? ""}</td><td class=num>${x.name ? num(x.proj) : ""}</td></tr>`;
+  });
+  document.getElementById("roster").innerHTML = r;
+  const bc = s.bye_clusters || {};
+  document.getElementById("byes").innerHTML = "starter byes: " + (Object.keys(bc).length ?
+    Object.entries(bc).map(([w, ps]) => `<b>Wk ${w}</b>: ${ps.join(" ")}`).join(" | ") : "none yet");
+
+  const nd = s.needs || {};
+  const openList = Object.entries(nd.open || {}).filter(([p, n]) => n > 0).map(([p, n]) => n > 1 ? `${p}x${n}` : p);
+  if ((nd.flex_open || 0) > 0) openList.push("FLEX");
+  const lim = (s.position_limits || {});
+  document.getElementById("needs").innerHTML =
+    `picks left: <b>${nd.remaining ?? "?"}</b> · open starters: <b>${openList.length ? openList.join(" ") : "none"}</b>` +
+    ` · spare picks: <b>${nd.spare ?? "?"}</b>` +
+    ((nd.at_limit || []).length ? ` · <b>AT ESPN LIMIT: ${nd.at_limit.join(" ")}</b>` : "") +
+    (Object.keys(lim).length ? ` <small>(limits ${Object.entries(lim).map(([p, n]) => p + n).join(" ")})</small>` : "");
+
+  let rc = "<tr><th>#</th><th>team</th><th>player</th><th>pos</th><th>tm</th></tr>";
+  (s.recent_picks || []).forEach(p => {
+    rc += `<tr class="${p.mine ? "mine" : ""}"><td>${p.overall}</td><td>${esc(p.team)}</td><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${esc(p.nfl)}</td></tr>`;
+  });
+  document.getElementById("recent").innerHTML = rc;
+
+  let bp = "";
+  POS.forEach(pos => {
+    const have = (s.counts || {})[pos] ?? 0;
+    const dropTxt = s.value_model === "dropoff" ? `drop-off by next turn ${num((s.dropoff||{})[pos],0)}` : `scarcity ${num((s.scarcity||{})[pos],2)}`;
+    bp += `<div><h3>${pos} (have ${have}, ${dropTxt})</h3><table>${candRows(s.by_pos[pos] || [], false)}</table></div>`;
+  });
+  document.getElementById("bypos").innerHTML = bp;
+  document.getElementById("foot").textContent =
+    `mode ${s.mode} · unmatched rankings rows ${s.unmatched} · ADP data: FantasyFootballCalculator.com · rankings: FantasyPros ECR`;
+}
+
+async function tick() {
+  try {
+    const r = await fetch("/state", {cache: "no-store"});
+    render(await r.json());
+  } catch (e) {
+    const st = document.getElementById("status");
+    st.textContent = "SERVER UNREACHABLE — " + e; st.className = "stale";
+  }
+}
+tick();
+setInterval(tick, 3000);
+</script>
+</body>
+</html>

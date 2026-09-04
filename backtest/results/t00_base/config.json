@@ -1,0 +1,204 @@
+{
+ "backtest": {
+  "label": "dropoff",
+  "engine_config": "../config.yaml",
+  "years": [
+   2022,
+   2023,
+   2024,
+   2025
+  ],
+  "teams": 12,
+  "my_slots": "all",
+  "seeds": [
+   1,
+   2,
+   3
+  ],
+  "autopick_noise": 6.0,
+  "lineup_slots": {
+   "QB": 1,
+   "RB": 2,
+   "WR": 2,
+   "TE": 1,
+   "RB/WR/TE": 1,
+   "D/ST": 1,
+   "K": 1,
+   "BE": 7
+  },
+  "position_limits": {
+   "QB": 4,
+   "RB": 8,
+   "WR": 8,
+   "TE": 3,
+   "K": 3,
+   "DST": 3
+  },
+  "weeks": [
+   1,
+   17
+  ],
+  "lineup_mode": "both",
+  "scoring": {
+   "reception_pts": 1.0,
+   "kicker": {
+    "fg_0_39": 3,
+    "fg_40_49": 4,
+    "fg_50_59": 5,
+    "fg_60": 5,
+    "fg_missed": -1,
+    "pat_made": 1,
+    "pat_missed": -1
+   },
+   "dst": {
+    "sack": 1,
+    "interception": 2,
+    "fumble_recovery": 2,
+    "blocked_kick": 2,
+    "safety": 2,
+    "td": 6,
+    "points_allowed": [
+     [
+      0,
+      5
+     ],
+     [
+      6,
+      4
+     ],
+     [
+      13,
+      3
+     ],
+     [
+      17,
+      1
+     ],
+     [
+      27,
+      0
+     ],
+     [
+      34,
+      -1
+     ],
+     [
+      45,
+      -3
+     ],
+     [
+      999,
+      -5
+     ]
+    ],
+    "yards_allowed": [
+     [
+      99,
+      5
+     ],
+     [
+      199,
+      3
+     ],
+     [
+      299,
+      2
+     ],
+     [
+      349,
+      0
+     ],
+     [
+      399,
+      -1
+     ],
+     [
+      449,
+      -3
+     ],
+     [
+      499,
+      -5
+     ],
+     [
+      549,
+      -6
+     ],
+     [
+      9999,
+      -7
+     ]
+    ]
+   }
+  },
+  "projection_source": "adp",
+  "ecr_cutoff_month_day": "09-08",
+  "curve_years_back": 2
+ },
+ "engine": {
+  "poll_interval_s": 4,
+  "stale_after_s": 12,
+  "adp_sd_default": 7,
+  "adp_sd_min": 3,
+  "take_now_below": 0.4,
+  "safe_above": 0.75,
+  "value_model": "dropoff",
+  "ecr_weight": 0.5,
+  "adp_anchor": {
+   "rounds": 3,
+   "strength": 0.5,
+   "window": 24
+  },
+  "bench_targets": {
+   "QB": 1,
+   "RB": 3,
+   "WR": 3,
+   "TE": 1,
+   "K": 0,
+   "DST": 0
+  },
+  "flex_share": {
+   "RB": 0.45,
+   "WR": 0.45,
+   "TE": 0.1
+  },
+  "superflex_share": {
+   "QB": 0.7,
+   "RB": 0.1,
+   "WR": 0.15,
+   "TE": 0.05
+  },
+  "bench_weight": 0.8,
+  "full_weight": {
+   "default": 0.4,
+   "K": 0.2,
+   "DST": 0.2
+  },
+  "kdst_earliest_round": 12,
+  "starter_urgency": 1.25,
+  "starter_urgency_spare": 2,
+  "bye_penalty_pct": 0.05,
+  "pos_weight": {
+   "QB": 0.85,
+   "RB": 1.0,
+   "WR": 1.0,
+   "TE": 1.0,
+   "K": 0.6,
+   "DST": 0.6
+  },
+  "fuzzy_threshold": 90,
+  "rankings": {
+   "ecr": "rankings/fantasypros_ecr_redraft_ppr_2026-08-28.csv",
+   "adp": "rankings/ffc_adp_ppr_12team_2026-09-02.csv"
+  },
+  "overrides": "data/name_overrides.csv",
+  "my_draft_slot": null,
+  "flex_weight": 0.9,
+  "scarcity_scale": 40,
+  "scarcity_max": 0.5,
+  "take_now_top_n": 8,
+  "top_n_overall": 40,
+  "top_n_pos": 5
+ },
+ "overrides": {}
+}

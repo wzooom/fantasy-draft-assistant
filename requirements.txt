@@ -1,0 +1,7 @@
+espn_api>=0.44
+rapidfuzz>=3.0
+fastapi>=0.111
+uvicorn>=0.29
+pyyaml>=6.0
+python-dotenv>=1.0
+pytest>=8.0

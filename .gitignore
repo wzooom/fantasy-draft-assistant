@@ -1,0 +1,28 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# runtime / personal data
+logs/
+data/league_cache.json
+data/unmatched.txt
+
+# third-party rankings data (regenerate with rankings/refresh_rankings.py)
+rankings/*.csv
+
+# backtest downloads (nflverse, FFC, FantasyPros archive) and bulky per-run outputs
+backtest/data/
+backtest/results/*
+!backtest/results/index.csv
+!backtest/results/*.html
+!backtest/results/t00_base/
+!backtest/results/t38_acc5/
+backtest/results/t00_base/*.csv
+backtest/results/t38_acc5/*.csv
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
