@@ -61,6 +61,10 @@ accepted on identical drafts. Noise floor: SE ≈ 10–14 points on 240 pairs.
 
 ## Result
 
+> **Note, December 2026:** every number below comes from the same 2022–2025 seasons the weights were tuned on.
+> On 2021, which was not used for tuning, the final config did not beat autopick (47% of 180 paired drafts,
+> −30 points). See the README.
+
 Final accepted config (`config.yaml`), changed from the start of the loop:
 
 | weight | start | final | evidence |

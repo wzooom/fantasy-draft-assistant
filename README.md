@@ -6,22 +6,40 @@ positional need, bye-week clashes, ESPN roster limits, and the probability each 
 you pick again. It also ships with a historical backtester that drafts past seasons against emulated ESPN
 autopick and scores the rosters with real weekly points.
 
+**Status:** built for a September 2026 league draft that didn't happen, so it has never been used in a real
+league draft. The results below are all simulated.
+
 ## Backtest results
 
+**Short version: it beat autopick on the four seasons it was tuned on, but not on the one season it wasn't.**
+Treat it as a draft helper, not a proven edge.
+
 Same draft slot, same opponents, same season: one team follows the assistant's #1 recommendation every
-turn, its twin autopicks. Rosters are scored with the points players actually scored that year.
-2022–2025, all 12 draft slots, 5 opponent seeds → **240 paired drafts**.
+turn, its twin autopicks. Rosters are scored with the points players actually scored that year, across all
+12 draft slots.
 
-| metric | assistant vs. autopick |
-|---|---|
-| drafts where the assistant's roster outscored autopick's | **72%** |
-| season points, hindsight-optimal lineups (wk 1–17) | **+142 per season** (≈ 7% of a median team's 2,010) |
-| season points, realistic lineups (start by projection, skip byes/Out/Doubtful) | **+131 per season** |
-| all-play win % against the other 11 teams (autopick = 0.50) | **0.60** |
-| seasons with a positive edge | **4 of 4** (worst: 2024, +71) |
-| draft slots with a positive edge | **12 of 12** (worst: +83) |
+| metric (assistant vs. autopick) | 2022–2025, used for tuning | 2021, not used for tuning |
+|---|---|---|
+| paired drafts | 240 | 180 |
+| drafts where the assistant's roster outscored autopick's | 72% | **47%** |
+| season points, hindsight-optimal lineups (wk 1–17) | +142 | **−30** |
+| season points, realistic lineups (start by projection, skip byes/Out/Doubtful) | +131 | **about 0** |
+| all-play win % against the other 11 teams (autopick = 0.50) | 0.60 | **0.48** |
 
-Full numbers, per-season and per-slot tables, and the 45-run tuning history with paired A/B statistics:
+- The weights were picked over 45 runs on 2022–2025, so that column is optimistic.
+- 2021 is only one season. It doesn't show the assistant is worse than autopick, but it doesn't back up the
+  tuned result either.
+- Re-running 2022–2025 in December 2026 with freshly downloaded data gave 68% and +122 points, not 72% and
+  +142. The cause of the difference hasn't been tracked down.
+
+To repeat the 2021 test:
+
+```
+python backtest/data.py --years 2021
+python backtest/run.py --years 2021 --seeds 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --label unseen_2021
+```
+
+Per-season and per-slot tables for 2022–2025, and the 45-run tuning history with paired A/B statistics:
 [`backtest/TUNING_LOG.md`](backtest/TUNING_LOG.md), [`backtest/results/index.csv`](backtest/results/index.csv),
 [`backtest/results/t38_acc5/dashboard.html`](backtest/results/t38_acc5/dashboard.html).
 
@@ -29,8 +47,8 @@ Full numbers, per-season and per-slot tables, and the 45-run tuning history with
 respecting roster limits, filling starters late), not ESPN's private algorithm. Past seasons have no free
 preseason projections, so the backtest uses market-implied points (ADP rank on the prior seasons'
 points-by-rank curve); on draft day the app uses ESPN's projections. Kicker and D/ST points use ESPN default
-scoring. All of this applies equally to both strategies, so the *difference* is meaningful even where the
-absolute totals are approximate.
+scoring. All of this applies equally to both strategies, but real leagues have human drafters, so results
+there could differ.
 
 ## What it does during the draft
 
